@@ -1,0 +1,9 @@
+{
+  "name": "battle-vote",
+  "version": "1.0.0",
+  "description": "Vote du public en temps réel pour battles de danse",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "qrcode": "^1.5.4" }
+}

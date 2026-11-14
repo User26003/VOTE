@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0b12">
+<title>Vote — Battle</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #0b0b12; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; min-height: 100dvh; }
+  header { padding: 14px 16px 6px; text-align: center; }
+  header .ev { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #9a9ab0; }
+  header .label { font-size: 18px; font-weight: 700; margin-top: 4px; min-height: 22px; }
+  #status { text-align: center; padding: 8px 16px; font-size: 15px; color: #cfcfe0; min-height: 40px; }
+  #status b { font-variant-numeric: tabular-nums; font-size: 22px; color: #ffd23f; }
+  main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 16px; }
+  .choice { flex: 1; border: 0; border-radius: 22px; color: #fff; font: inherit; font-size: clamp(26px, 8vw, 44px);
+    font-weight: 900; text-transform: uppercase; letter-spacing: .02em; padding: 16px; min-height: 120px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    transition: transform .08s, opacity .25s, filter .25s; word-break: break-word; }
+  .choice small { font-size: 14px; font-weight: 600; letter-spacing: .08em; opacity: .9; }
+  .choice.a { background: linear-gradient(135deg, #ff3b47, #b3001b); }
+  .choice.b { background: linear-gradient(135deg, #2f7bff, #0a2fb8); }
+  .choice:active:not(:disabled) { transform: scale(.97); }
+  .choice:disabled { opacity: .35; filter: saturate(.5); }
+  .choice.mine { opacity: 1; filter: none; outline: 5px solid #ffd23f; outline-offset: -5px; }
+  .choice.win { opacity: 1; filter: none; outline: 5px solid #ffd23f; outline-offset: -5px; }
+  .vs { text-align: center; font-weight: 900; color: #6c6c85; font-size: 14px; letter-spacing: .3em; }
+  #wait, #codebox { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 14px; padding: 24px; color: #cfcfe0; font-size: 18px; }
+  #codebox input { font: inherit; font-size: 28px; letter-spacing: .25em; text-align: center; text-transform: uppercase;
+    width: 100%; max-width: 280px; padding: 14px; border-radius: 14px; border: 2px solid #33334a; background: #15151f; color: #fff; }
+  #codebox button { font: inherit; font-weight: 800; font-size: 18px; padding: 14px 28px; border: 0; border-radius: 14px;
+    background: #ffd23f; color: #111; }
+  #msg { color: #ff8a8a; min-height: 22px; font-size: 15px; text-align: center; padding: 0 16px; }
+  #offline { display: none; background: #7a4b00; color: #fff; text-align: center; font-size: 13px; padding: 6px; }
+  .pulse { width: 14px; height: 14px; border-radius: 50%; background: #ffd23f; animation: p 1.2s infinite; }
+  @keyframes p { 50% { transform: scale(1.8); opacity: .3; } }
+</style>
+</head>
+<body>
+<div id="offline">Connexion perdue — reconnexion…</div>
+<header>
+  <div class="ev" id="ev">Battle</div>
+  <div class="label" id="label"></div>
+</header>
+<div id="status"></div>
+
+<div id="wait"><div class="pulse"></div><div id="waitText">Le prochain battle arrive…</div></div>
+
+<div id="codebox">
+  <div>Entrez le code inscrit sur votre billet</div>
+  <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="······">
+  <button id="codeBtn">Valider</button>
+</div>
+
+<main id="main" style="display:none">
+  <button class="choice a" data-c="a"><span class="name"></span><small></small></button>
+  <div class="vs">VS</div>
+  <button class="choice b" data-c="b"><span class="name"></span><small></small></button>
+</main>
+<div id="msg"></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var st = null, needCode = false, myKey = null, myVote = null, offset = 0, sending = false;
+  var btn = { a: document.querySelector('.choice.a'), b: document.querySelector('.choice.b') };
+
+  function show(id) {
+    ['wait', 'codebox', 'main'].forEach(function (x) { $(x).style.display = x === id ? 'flex' : 'none'; });
+  }
+  function pct(v, c) { var t = v.a + v.b; return t ? Math.round(v[c] * 100 / t) : 0; }
+
+  function render() {
+    if (!st) return;
+    $('ev').textContent = st.eventName;
+    document.title = 'Vote — ' + st.eventName;
+    var b = st.battle;
+    $('label').textContent = b ? b.label : '';
+    if (st.requireCode && needCode) { $('status').textContent = ''; return show('codebox'); }
+    if (!b) { $('status').textContent = ''; $('waitText').textContent = 'Le prochain battle arrive…'; return show('wait'); }
+
+    var voted = myKey === b.key ? myVote : null;
+    show('main');
+    ['a', 'b'].forEach(function (c) {
+      var el = btn[c];
+      el.querySelector('.name').textContent = b[c];
+      el.disabled = b.status !== 'open' || !!voted || sending;
+      el.classList.toggle('mine', voted === c && b.status !== 'revealed');
+      var sub = '';
+      if (b.votes) sub = pct(b.votes, c) + ' %';
+      else if (voted === c) sub = '✓ Votre vote';
+      else if (b.status === 'open' && !voted) sub = 'Touchez pour voter';
+      el.querySelector('small').textContent = sub;
+      var win = b.status === 'revealed' && b.votes && b.votes[c] > b.votes[c === 'a' ? 'b' : 'a'];
+      el.classList.toggle('win', !!win);
+    });
+    tick();
+  }
+
+  function tick() {
+    if (!st || !st.battle || (st.requireCode && needCode)) return;
+    var b = st.battle, s = $('status'), voted = myKey === b.key && myVote;
+    if (b.status === 'pending') s.textContent = 'Le vote va bientôt commencer';
+    else if (b.status === 'open') {
+      var txt = voted ? 'Vote enregistré ✓' : 'À vous de voter !';
+      if (b.endsAt) {
+        var left = Math.max(0, Math.ceil((b.endsAt - (Date.now() + offset)) / 1000));
+        s.innerHTML = '';
+        s.appendChild(document.createTextNode(txt + ' — '));
+        var t = document.createElement('b'); t.textContent = left + ' s'; s.appendChild(t);
+      } else s.textContent = txt;
+    }
+    else if (b.status === 'closed') s.textContent = 'Votes clos — regardez l’écran !';
+    else if (b.status === 'revealed') {
+      var v = b.votes;
+      s.textContent = v.a === v.b ? 'Égalité !' : '🏆 ' + (v.a > v.b ? b.a : b.b) + ' remporte le battle';
+    }
+  }
+  setInterval(tick, 250);
+
+  function vote(c) {
+    if (!st || !st.battle || sending) return;
+    var key = st.battle.key;
+    sending = true; $('msg').textContent = ''; render();
+    fetch('/api/vote', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin', body: JSON.stringify({ key: key, choice: c }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (r) {
+        if (r.ok || r.j.choice) { myKey = key; myVote = r.j.choice; if (navigator.vibrate) navigator.vibrate(60); }
+        else { if (r.j.needCode) needCode = true; $('msg').textContent = r.j.error || 'Erreur'; }
+      })
+      .catch(function () { $('msg').textContent = 'Réseau indisponible — réessayez'; })
+      .then(function () { sending = false; render(); });
+  }
+  btn.a.onclick = function () { vote('a'); };
+  btn.b.onclick = function () { vote('b'); };
+
+  function sendCode(code) {
+    $('msg').textContent = '';
+    return fetch('/api/code', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin', body: JSON.stringify({ code: code }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (r) { if (r.ok) needCode = false; else $('msg').textContent = r.j.error || 'Erreur'; render(); })
+      .catch(function () { $('msg').textContent = 'Réseau indisponible — réessayez'; });
+  }
+  $('codeBtn').onclick = function () { sendCode($('code').value); };
+  $('code').onkeydown = function (e) { if (e.key === 'Enter') sendCode($('code').value); };
+
+  function connect() {
+    var es = new EventSource('/events');
+    es.onopen = function () { $('offline').style.display = 'none'; };
+    es.onerror = function () { $('offline').style.display = 'block'; };
+    es.addEventListener('me', function (e) {
+      var m = JSON.parse(e.data);
+      needCode = m.needCode;
+      if (m.vote) { myKey = m.key; myVote = m.vote; }
+      render();
+    });
+    es.addEventListener('state', function (e) {
+      st = JSON.parse(e.data); offset = st.now - Date.now(); render();
+    });
+  }
+
+  // Lien personnalisé imprimé sur le billet : /?c=CODE
+  var c = new URLSearchParams(location.search).get('c');
+  if (c) { history.replaceState(null, '', '/'); sendCode(c).then(connect); } else connect();
+})();
+</script>
+</body>
+</html>

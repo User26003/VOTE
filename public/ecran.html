@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Écran — Battle</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: #07070c; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 2.2vh 3vw; gap: 2vw; }
+  #ev { font-size: 3.2vh; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; }
+  #label { font-size: 3vh; color: #ffd23f; font-weight: 700; text-align: center; flex: 1; }
+  #meta { font-size: 2.2vh; color: #9a9ab0; text-align: right; font-variant-numeric: tabular-nums; }
+  #arena { flex: 1; display: flex; position: relative; min-height: 0; }
+  .side { flex: 1 1 0; min-width: 22%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 2vw; text-align: center; transition: flex-grow .6s cubic-bezier(.2,.8,.2,1), filter .6s, opacity .6s; overflow: hidden; }
+  .side.a { background: linear-gradient(135deg, #ff3b47, #8f0015); }
+  .side.b { background: linear-gradient(225deg, #2f7bff, #071f8a); }
+  .name { font-size: clamp(28px, 7vw, 12vh); font-weight: 900; text-transform: uppercase; line-height: 1; word-break: break-word;
+    text-shadow: 0 .5vh 2vh rgba(0,0,0,.35); }
+  .pct { font-size: clamp(30px, 9vw, 16vh); font-weight: 900; font-variant-numeric: tabular-nums; margin-top: 2vh; line-height: 1; }
+  .cnt { font-size: 2.6vh; opacity: .85; margin-top: 1vh; font-variant-numeric: tabular-nums; }
+  .crown { font-size: 9vh; height: 0; opacity: 0; transition: all .5s; }
+  .side.win .crown { height: 11vh; opacity: 1; }
+  .side.lose { filter: grayscale(.8) brightness(.45); }
+  #vs { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #07070c; border-radius: 50%;
+    width: 14vh; height: 14vh; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 4.5vh;
+    border: .5vh solid #ffd23f; color: #ffd23f; font-variant-numeric: tabular-nums; transition: left .6s cubic-bezier(.2,.8,.2,1); z-index: 2; }
+  footer { display: flex; align-items: center; gap: 2.5vw; padding: 2vh 3vw; }
+  #qr { background: #fff; border-radius: 1.2vh; padding: .8vh; width: 17vh; height: 17vh; flex: none; }
+  #qr img { width: 100%; height: 100%; display: block; }
+  #how { font-size: 2.6vh; color: #cfcfe0; line-height: 1.35; }
+  #how b { color: #fff; font-size: 3.4vh; word-break: break-all; }
+  #banner { margin-left: auto; font-size: 4.6vh; font-weight: 900; text-transform: uppercase; text-align: right; letter-spacing: .04em; }
+  #banner.open { color: #3dff8f; animation: blink 1.1s infinite; }
+  #banner.closed { color: #ffd23f; }
+  @keyframes blink { 50% { opacity: .45; } }
+  #idle { flex: 1; display: none; align-items: center; justify-content: center; font-size: 6vh; font-weight: 800; color: #6c6c85; text-align: center; padding: 4vw; }
+</style>
+</head>
+<body>
+<header>
+  <div id="ev">Battle</div>
+  <div id="label"></div>
+  <div id="meta"></div>
+</header>
+
+<div id="idle">Scannez le QR code pour voter<br>Le prochain battle arrive…</div>
+<div id="arena">
+  <div class="side a"><div class="crown">👑</div><div class="name"></div><div class="pct"></div><div class="cnt"></div></div>
+  <div id="vs">VS</div>
+  <div class="side b"><div class="crown">👑</div><div class="name"></div><div class="pct"></div><div class="cnt"></div></div>
+</div>
+
+<footer>
+  <div id="qr"><img src="/qr.svg" alt="QR code"></div>
+  <div id="how">Scannez pour voter ou ouvrez<br><b id="url"></b></div>
+  <div id="banner"></div>
+</footer>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var st = null, offset = 0;
+  var side = { a: document.querySelector('.side.a'), b: document.querySelector('.side.b') };
+
+  fetch('/api/info').then(function (r) { return r.json(); }).then(function (j) {
+    $('url').textContent = j.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  });
+
+  function render() {
+    if (!st) return;
+    $('ev').textContent = st.eventName;
+    var b = st.battle;
+    $('label').textContent = b ? b.label : '';
+    $('meta').textContent = st.online + ' connectés' + (b ? ' · ' + b.total + ' votes' : '');
+    $('idle').style.display = b ? 'none' : 'flex';
+    $('arena').style.display = b ? 'flex' : 'none';
+    var banner = $('banner');
+    banner.className = '';
+    if (!b) { banner.textContent = ''; return; }
+
+    var v = b.votes, t = v ? v.a + v.b : 0;
+    var pa = v && t ? v.a * 100 / t : 50;
+    var revealed = b.status === 'revealed';
+    ['a', 'b'].forEach(function (c) {
+      var o = c === 'a' ? 'b' : 'a', el = side[c], p = c === 'a' ? pa : 100 - pa;
+      el.querySelector('.name').textContent = b[c];
+      el.querySelector('.pct').textContent = v ? Math.round(p) + ' %' : '';
+      el.querySelector('.cnt').textContent = v ? v[c] + ' vote' + (v[c] > 1 ? 's' : '') : '';
+      el.style.flexGrow = v ? Math.max(p, 1) : 50;
+      el.classList.toggle('win', revealed && v[c] > v[o]);
+      el.classList.toggle('lose', revealed && v[c] < v[o]);
+    });
+    // le rond central suit la frontière (bornée par la largeur minimale des panneaux)
+    $('vs').style.left = Math.min(78, Math.max(22, pa)) + '%';
+
+    if (b.status === 'pending') banner.textContent = 'Préparez-vous à voter';
+    else if (b.status === 'open') { banner.textContent = 'Votez maintenant !'; banner.className = 'open'; }
+    else if (b.status === 'closed') { banner.textContent = 'Votes clos'; banner.className = 'closed'; }
+    else banner.textContent = v.a === v.b ? 'Égalité !' : '🏆 ' + (v.a > v.b ? b.a : b.b);
+    tick();
+  }
+
+  function tick() {
+    if (!st || !st.battle) return;
+    var b = st.battle, vs = $('vs');
+    if (b.status === 'open' && b.endsAt) {
+      vs.textContent = Math.max(0, Math.ceil((b.endsAt - (Date.now() + offset)) / 1000));
+    } else vs.textContent = 'VS';
+  }
+  setInterval(tick, 200);
+
+  var es = new EventSource('/events');
+  es.addEventListener('state', function (e) { st = JSON.parse(e.data); offset = st.now - Date.now(); render(); });
+})();
+</script>
+</body>
+</html>
