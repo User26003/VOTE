@@ -71,11 +71,14 @@
     </div>
     <label class="chk"><input type="checkbox" id="showLive"> Afficher les scores en direct pendant le vote (sinon : suspense jusqu’à la révélation)</label>
     <hr style="border-color:#2a2a3c;margin:14px 0">
+    <div class="row" style="margin-bottom:14px"><button id="posterBtn">Affiche QR à imprimer</button>
+      <span class="muted">Le QR général de la page de vote, en grand format (entrée, bar, scène).</span></div>
     <label class="chk"><input type="checkbox" id="requireCode"> Exiger un code de billet pour voter (anti-fraude)</label>
-    <p class="muted">Codes : <span id="codesInfo">0</span>. Chaque code ne fonctionne que sur un seul téléphone. Le CSV contient un lien par code, à imprimer en QR sur les billets ou bracelets.</p>
+    <p class="muted">Codes : <span id="codesInfo">0</span>. Chaque code ne fonctionne que sur un seul téléphone. « Imprimer les billets QR » ouvre des planches prêtes à imprimer et à découper : un QR personnel par billet.</p>
     <div class="row">
       <input type="number" id="codeCount" value="500" min="1" max="20000" style="width:110px">
       <button id="genBtn">Générer des codes</button>
+      <button class="gold" id="printBtn">Imprimer les billets QR</button>
       <button class="ghost" id="csvBtn">Télécharger le CSV</button>
       <button class="ghost" id="clearBtn">Supprimer tous les codes</button>
     </div>
@@ -196,6 +199,8 @@
   $('showLive').onchange = function () { act({ type: 'setShowLive', value: this.checked }); };
   $('requireCode').onchange = function () { act({ type: 'setRequireCode', value: this.checked }); };
   $('genBtn').onclick = function () { act({ type: 'generateCodes', count: Number($('codeCount').value) }); };
+  $('printBtn').onclick = function () { window.open('/api/admin/billets?key=' + encodeURIComponent(key)); };
+  $('posterBtn').onclick = function () { window.open('/api/admin/affiche?key=' + encodeURIComponent(key)); };
   $('csvBtn').onclick = function () { location.href = '/api/admin/codes.csv?key=' + encodeURIComponent(key); };
   $('clearBtn').onclick = function () { if (confirm('Supprimer tous les codes ? Les billets déjà imprimés ne fonctionneront plus.')) act({ type: 'clearCodes' }); };
 })();

@@ -31,7 +31,11 @@ Par défaut les scores restent cachés au public jusqu'à la révélation (la r�
 ## Anti-fraude
 
 - **Par défaut** : un vote par téléphone et par battle (cookie). Simple, mais un tricheur motivé peut revoter en navigation privée.
-- **Mode billets** (recommandé s'il y a un enjeu) : dans la régie, générez autant de codes que de billets, téléchargez le CSV et imprimez chaque lien en QR code sur un billet ou un bracelet. Cochez « Exiger un code de billet ». Un code = un téléphone = un vote par battle.
+- **Mode billets** (recommandé s'il y a un enjeu) : dans la régie, générez autant de codes que de billets, puis cliquez sur « Imprimer les billets QR » : l'appli produit des planches prêtes à imprimer et à découper, avec un QR personnel par billet (un CSV reste disponible pour un imprimeur). Cochez « Exiger un code de billet ». Un code = un téléphone = un vote par battle.
+
+Le bouton « Affiche QR à imprimer » produit le QR général de la page de vote en grand format.
+
+> Les QR pointent vers l'adresse depuis laquelle vous ouvrez la régie (ou `PUBLIC_URL`). Imprimez-les donc une fois l'appli en ligne à son adresse définitive, pas depuis `localhost`.
 
 ## Variables
 

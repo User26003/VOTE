@@ -262,6 +262,57 @@ function baseUrl(req) {
 }
 const hasCode = (vid) => Object.prototype.hasOwnProperty.call(state.vidCode, vid);
 
+// ---------- Pages à imprimer ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PRINT_HEAD = (title) => `<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#000;background:#fff}
+.bar{padding:12px 16px;background:#f1f1f5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+.bar button,.bar a{font:inherit;font-weight:700;padding:8px 14px;border-radius:8px;border:1px solid #999;background:#fff;color:#000;text-decoration:none;cursor:pointer}
+.bar select{font:inherit;padding:7px}
+.sheet{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:0;padding:8mm}
+.t{border:1px dashed #999;padding:4mm 3mm;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.t .e{font-weight:800;font-size:11pt;text-transform:uppercase;letter-spacing:.04em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.t svg{width:100%;max-width:42mm;height:auto;display:block;margin:2mm auto}
+.t .c{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14pt;font-weight:700;letter-spacing:.18em}
+.t .h{font-size:8pt;color:#333;margin-top:1mm}
+.t.used{opacity:.35}
+.poster{text-align:center;padding:10mm}.poster h1{font-size:34pt;text-transform:uppercase;margin:6mm 0 0}
+.poster .big{font-size:24pt;font-weight:800;margin:4mm 0}.pqr svg{width:150mm;max-width:90vw;height:auto}
+.poster .link{font-size:20pt;font-weight:700;word-break:break-all}
+@page{margin:6mm}@media print{.bar{display:none}.sheet{padding:0}}
+</style></head><body>`;
+
+const TICKETS_PER_PAGE = 300; // par lot, pour ne pas surcharger le navigateur
+async function ticketsPage(req, url, res) {
+  const key = url.searchParams.get('key');
+  const cols = Math.min(Math.max(Number(url.searchParams.get('cols')) || 3, 2), 5);
+  const onlyFree = url.searchParams.get('libres') === '1';
+  const all = Object.keys(state.codes).filter((c) => !onlyFree || !state.codes[c]);
+  const pages = Math.max(1, Math.ceil(all.length / TICKETS_PER_PAGE));
+  const page = Math.min(Math.max(Number(url.searchParams.get('page')) || 1, 1), pages);
+  const slice = all.slice((page - 1) * TICKETS_PER_PAGE, page * TICKETS_PER_PAGE);
+  const base = baseUrl(req);
+  const svgs = await Promise.all(slice.map((c) => QRCode.toString(`${base}/?c=${c}`, { type: 'svg', margin: 0 })));
+  const q = (o) => '/api/admin/billets?' + new URLSearchParams(Object.assign(
+    { key, cols, page, libres: onlyFree ? '1' : '0' }, o)).toString();
+  const ev = esc(state.eventName);
+  let h = PRINT_HEAD('Billets QR') + `<div class="bar"><button onclick="print()">Imprimer ce lot</button>
+<span>${all.length} billets · lot ${page} / ${pages} (billets ${all.length ? (page - 1) * TICKETS_PER_PAGE + 1 : 0} à ${(page - 1) * TICKETS_PER_PAGE + slice.length})</span>
+${page > 1 ? `<a href="${esc(q({ page: page - 1 }))}">← Lot précédent</a>` : ''}
+${page < pages ? `<a href="${esc(q({ page: page + 1 }))}">Lot suivant →</a>` : ''}
+<span>Par ligne :</span>${[2, 3, 4, 5].map((n) => `<a href="${esc(q({ cols: n }))}"${n === cols ? ' style="background:#ffd23f"' : ''}>${n}</a>`).join('')}
+<a href="${esc(q({ libres: onlyFree ? '0' : '1', page: 1 }))}">${onlyFree ? 'Afficher tous les codes' : 'Masquer les codes déjà utilisés'}</a>
+<span>Liens vers : <b>${esc(base)}</b></span></div>`;
+  if (!all.length) h += '<p style="padding:24px">Aucun code : générez-en d’abord dans la régie.</p>';
+  h += `<div class="sheet" style="--cols:${cols}">`;
+  slice.forEach((c, i) => {
+    h += `<div class="t${state.codes[c] ? ' used' : ''}"><div class="e">${ev}</div>${svgs[i]}<div class="c">${c}</div><div class="h">Scannez pour voter · 1 billet = 1 téléphone</div></div>`;
+  });
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  return h + '</div></body></html>';
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const route = req.method + ' ' + url.pathname;
@@ -352,6 +403,20 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         try { adminAction(body); } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 200, { ok: true });
+      }
+
+      case 'GET /api/admin/billets': { // planches de billets QR à imprimer
+        if (!isAdmin(url.searchParams.get('key'))) return json(res, 401, { error: 'Mot de passe incorrect' });
+        return res.end(await ticketsPage(req, url, res));
+      }
+      case 'GET /api/admin/affiche': { // affiche avec le QR général
+        if (!isAdmin(url.searchParams.get('key'))) return json(res, 401, { error: 'Mot de passe incorrect' });
+        const link = baseUrl(req) + '/';
+        const svg = await QRCode.toString(link, { type: 'svg', margin: 1 });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(PRINT_HEAD('Affiche QR') + `<div class="bar"><button onclick="print()">Imprimer</button></div>
+<div class="poster"><h1>${esc(state.eventName)}</h1><p class="big">Scannez pour voter</p><div class="pqr">${svg}</div>
+<p class="link">${esc(link.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</p></div></body></html>`);
       }
 
       case 'GET /api/admin/codes.csv': {
