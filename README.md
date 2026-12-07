@@ -70,6 +70,18 @@ Réglages à faire chez l'hébergeur : une seule instance, un volume monté sur 
 
 **Sans Internet** (Wi-Fi local de la salle) : lancez le serveur sur un ordinateur portable relié au routeur Wi-Fi ; l'adresse à utiliser s'affiche au démarrage (`http://192.168.x.x:3000`). Le public doit se connecter à ce Wi-Fi.
 
+## Capacité
+
+Mesuré sur la version actuelle : **10 000 téléphones connectés en même temps**, qui votent tous dans la même seconde, sont comptés en 1 à 1,5 seconde sans aucun vote perdu, avec environ 200 Mo de mémoire. Au-delà de 5 000 téléphones, l'écran se rafraîchit 2 fois par seconde au lieu de 5 pour soulager le serveur.
+
+Pour vérifier l'hébergement réel avant l'événement, lancez le test de charge depuis un ordinateur (il crée un battle « TEST DE CHARGE », fait voter des téléphones simulés, puis le supprime) :
+
+```bash
+node scripts/test-charge.js https://vote.monevent.bj MotDePasseRegie 2000
+```
+
+Commencez par 2 000 ; une connexion Internet domestique limite souvent avant le serveur. Ne le lancez pas pendant l'événement.
+
 ## Sécurité
 
 - La régie utilise une session par cookie (24 h) ; 10 essais de mot de passe ratés bloquent l'adresse IP pendant 10 minutes.

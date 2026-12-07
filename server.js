@@ -115,7 +115,7 @@ let broadcastPending = false;
 function scheduleBroadcast() {
   if (broadcastPending) return;
   broadcastPending = true;
-  setTimeout(() => { broadcastPending = false; broadcast(); }, 200);
+  setTimeout(() => { broadcastPending = false; broadcast(); }, publicClients.size > 5000 ? 500 : 200);
 }
 
 setInterval(() => {
