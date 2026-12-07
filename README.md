@@ -41,16 +41,38 @@ Le bouton « Affiche QR à imprimer » produit le QR général de la page de vot
 
 | Variable | Rôle | Défaut |
 |---|---|---|
-| `ADMIN_PASSWORD` | Mot de passe de la régie | `admin` (à changer !) |
+| `ADMIN_PASSWORD` | Mot de passe de la régie (obligatoire en production, 10 caractères minimum) | `admin` en local |
+| `PUBLIC_URL` | Adresse publique utilisée dans les QR codes, ex. `https://vote.monevent.bj` | déduite de la requête |
+| `TRUST_PROXY` | Mettre `1` derrière un hébergeur ou un proxy HTTPS (Render, Railway, Fly.io, Nginx) | désactivé |
+| `ORGANISATEUR` | Nom de l'organisateur affiché dans les pages légales | texte générique |
+| `CONTACT` | E-mail ou téléphone de contact affiché dans les pages légales | texte générique |
 | `PORT` | Port d'écoute | `3000` |
-| `PUBLIC_URL` | Adresse publique utilisée dans le QR code, ex. `https://vote.monevent.bj` | déduite de la requête |
 | `DATA_FILE` | Fichier de sauvegarde | `data/state.json` |
+| `NODE_ENV` | `production` active la vérification du mot de passe | — |
 
-Les votes sont sauvegardés en continu dans `data/state.json` : si le serveur redémarre, rien n'est perdu. Supprimez ce fichier pour repartir de zéro.
+Les votes sont sauvegardés en continu dans `data/state.json`, et une dernière fois à l'arrêt du serveur : un redémarrage ne fait rien perdre. Supprimez ce fichier pour repartir de zéro.
 
 ## Mise en ligne
 
-- **Sur Internet** (le public vote avec ses données mobiles) : n'importe quel hébergeur Node.js (VPS, Render, Railway, Fly.io…) avec **une seule instance** et un disque persistant pour `data/`. Mettez l'application derrière HTTPS et renseignez `PUBLIC_URL`.
-- **Sans Internet** (Wi-Fi local de la salle) : lancez le serveur sur un ordinateur portable relié au routeur Wi-Fi ; l'adresse à utiliser s'affiche au démarrage (`http://192.168.x.x:3000`). Le public doit se connecter à ce Wi-Fi.
+L'appli doit tourner comme **un seul serveur Node.js permanent** avec un **disque persistant** pour `data/`. Elle ne fonctionne pas sur les plateformes « serverless » (Vercel, Netlify, Cloudflare Pages) : elles ne gardent pas de connexion ouverte avec les téléphones et n'ont pas de disque.
 
-Les pages sont très légères (aucune image, aucune ressource externe) pour fonctionner sur un réseau mobile chargé.
+Hébergeurs adaptés : Render, Railway, Fly.io ou un petit VPS. Un `Dockerfile` est fourni :
+
+```bash
+docker build -t battle-vote .
+```
+
+```bash
+docker run -d -p 3000:3000 -v battle-data:/app/data -e ADMIN_PASSWORD=... -e PUBLIC_URL=https://vote.monevent.bj -e TRUST_PROXY=1 battle-vote
+```
+
+Réglages à faire chez l'hébergeur : une seule instance, un volume monté sur `/app/data`, HTTPS activé, le contrôle de santé sur `/healthz`, et les variables ci-dessus.
+
+**Sans Internet** (Wi-Fi local de la salle) : lancez le serveur sur un ordinateur portable relié au routeur Wi-Fi ; l'adresse à utiliser s'affiche au démarrage (`http://192.168.x.x:3000`). Le public doit se connecter à ce Wi-Fi.
+
+## Sécurité
+
+- La régie utilise une session par cookie (24 h) ; 10 essais de mot de passe ratés bloquent l'adresse IP pendant 10 minutes.
+- Les identifiants de vote sont signés : impossible d'en fabriquer de faux sans passer par la page de vote.
+- Un téléphone qui rate 10 codes de billet est bloqué 10 minutes.
+- Le mode billets reste la vraie protection anti-fraude : sans lui, quelqu'un qui efface ses cookies peut revoter.

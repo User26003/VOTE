@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Écran — Battle</title>
+<title>Écran géant — Battle</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/js/ecran.js" defer></script>
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -14,16 +17,16 @@
   #label { font-size: 3vh; color: #ffd23f; font-weight: 700; text-align: center; flex: 1; }
   #meta { font-size: 2.2vh; color: #9a9ab0; text-align: right; font-variant-numeric: tabular-nums; }
   #arena { flex: 1; display: flex; position: relative; min-height: 0; }
-  .side { flex: 1 1 0; min-width: 22%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  .side { flex: 1 1 0; min-width: 30%; display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 2vw; text-align: center; transition: flex-grow .6s cubic-bezier(.2,.8,.2,1), filter .6s, opacity .6s; overflow: hidden; }
   .side.a { background: linear-gradient(135deg, #ff3b47, #8f0015); }
   .side.b { background: linear-gradient(225deg, #2f7bff, #071f8a); }
-  .name { font-size: clamp(28px, 7vw, 12vh); font-weight: 900; text-transform: uppercase; line-height: 1; word-break: break-word;
+  .name { font-size: clamp(24px, min(6vw, 12vh), 12vh); overflow-wrap: anywhere; font-weight: 900; text-transform: uppercase; line-height: 1; word-break: break-word;
     text-shadow: 0 .5vh 2vh rgba(0,0,0,.35); }
   .pct { font-size: clamp(30px, 9vw, 16vh); font-weight: 900; font-variant-numeric: tabular-nums; margin-top: 2vh; line-height: 1; }
   .cnt { font-size: 2.6vh; opacity: .85; margin-top: 1vh; font-variant-numeric: tabular-nums; }
-  .crown { font-size: 9vh; height: 0; opacity: 0; transition: all .5s; }
-  .side.win .crown { height: 11vh; opacity: 1; }
+  .crown { width: 11vh; height: 0; opacity: 0; transition: all .5s; }
+  .side.win .crown { height: 11vh; opacity: 1; margin-bottom: 1vh; }
   .side.lose { filter: grayscale(.8) brightness(.45); }
   #vs { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #07070c; border-radius: 50%;
     width: 14vh; height: 14vh; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 4.5vh;
@@ -49,73 +52,16 @@
 
 <div id="idle">Scannez le QR code pour voter<br>Le prochain battle arrive…</div>
 <div id="arena">
-  <div class="side a"><div class="crown">👑</div><div class="name"></div><div class="pct"></div><div class="cnt"></div></div>
+  <div class="side a"><svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-4.9 4.2L12 5l-2.5 7.2L4.6 8z" fill="#ffd23f"/><rect x="3" y="19.5" width="18" height="2" rx="1" fill="#ffd23f"/></svg><div class="name"></div><div class="pct"></div><div class="cnt"></div></div>
   <div id="vs">VS</div>
-  <div class="side b"><div class="crown">👑</div><div class="name"></div><div class="pct"></div><div class="cnt"></div></div>
+  <div class="side b"><svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-4.9 4.2L12 5l-2.5 7.2L4.6 8z" fill="#ffd23f"/><rect x="3" y="19.5" width="18" height="2" rx="1" fill="#ffd23f"/></svg><div class="name"></div><div class="pct"></div><div class="cnt"></div></div>
 </div>
 
 <footer>
-  <div id="qr"><img src="/qr.svg" alt="QR code"></div>
+  <div id="qr"><img src="/qr.svg" alt="QR code vers la page de vote"></div>
   <div id="how">Scannez pour voter ou ouvrez<br><b id="url"></b></div>
   <div id="banner"></div>
 </footer>
 
-<script>
-(function () {
-  var $ = function (id) { return document.getElementById(id); };
-  var st = null, offset = 0;
-  var side = { a: document.querySelector('.side.a'), b: document.querySelector('.side.b') };
-
-  fetch('/api/info').then(function (r) { return r.json(); }).then(function (j) {
-    $('url').textContent = j.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  });
-
-  function render() {
-    if (!st) return;
-    $('ev').textContent = st.eventName;
-    var b = st.battle;
-    $('label').textContent = b ? b.label : '';
-    $('meta').textContent = st.online + ' connectés' + (b ? ' · ' + b.total + ' votes' : '');
-    $('idle').style.display = b ? 'none' : 'flex';
-    $('arena').style.display = b ? 'flex' : 'none';
-    var banner = $('banner');
-    banner.className = '';
-    if (!b) { banner.textContent = ''; return; }
-
-    var v = b.votes, t = v ? v.a + v.b : 0;
-    var pa = v && t ? v.a * 100 / t : 50;
-    var revealed = b.status === 'revealed';
-    ['a', 'b'].forEach(function (c) {
-      var o = c === 'a' ? 'b' : 'a', el = side[c], p = c === 'a' ? pa : 100 - pa;
-      el.querySelector('.name').textContent = b[c];
-      el.querySelector('.pct').textContent = v ? Math.round(p) + ' %' : '';
-      el.querySelector('.cnt').textContent = v ? v[c] + ' vote' + (v[c] > 1 ? 's' : '') : '';
-      el.style.flexGrow = v ? Math.max(p, 1) : 50;
-      el.classList.toggle('win', revealed && v[c] > v[o]);
-      el.classList.toggle('lose', revealed && v[c] < v[o]);
-    });
-    // le rond central suit la frontière (bornée par la largeur minimale des panneaux)
-    $('vs').style.left = Math.min(78, Math.max(22, pa)) + '%';
-
-    if (b.status === 'pending') banner.textContent = 'Préparez-vous à voter';
-    else if (b.status === 'open') { banner.textContent = 'Votez maintenant !'; banner.className = 'open'; }
-    else if (b.status === 'closed') { banner.textContent = 'Votes clos'; banner.className = 'closed'; }
-    else banner.textContent = v.a === v.b ? 'Égalité !' : '🏆 ' + (v.a > v.b ? b.a : b.b);
-    tick();
-  }
-
-  function tick() {
-    if (!st || !st.battle) return;
-    var b = st.battle, vs = $('vs');
-    if (b.status === 'open' && b.endsAt) {
-      vs.textContent = Math.max(0, Math.ceil((b.endsAt - (Date.now() + offset)) / 1000));
-    } else vs.textContent = 'VS';
-  }
-  setInterval(tick, 200);
-
-  var es = new EventSource('/events');
-  es.addEventListener('state', function (e) { st = JSON.parse(e.data); offset = st.now - Date.now(); render(); });
-})();
-</script>
 </body>
 </html>
